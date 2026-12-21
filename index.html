@@ -75,7 +75,16 @@ main{max-width:1320px;margin:auto;padding:8px clamp(14px,3vw,32px) 40px;display:
 .xf input{height:48px;--thumb:var(--hot)}
 .xf input::-webkit-slider-thumb{width:44px;height:44px;margin-top:-18px;border-radius:10px}
 .xf input::-moz-range-thumb{width:40px;height:40px;border-radius:10px}
-.phase{flex:1 1 100%;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center}
+.viz{flex:1 1 100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:10px 14px}
+.spec{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 8px;align-items:center}
+.spec canvas{grid-column:1/-1;display:block;width:100%;height:52px;background:#0f1218;border-radius:10px}
+#specTxt{font-size:13px;color:var(--dim)}.spec .row{justify-content:flex-end;flex-wrap:nowrap}
+.spec .row button{min-height:40px;padding:6px 10px;font-size:13px}
+.chan{flex:1 1 100%;display:grid;grid-template-columns:1fr 1fr;gap:6px 14px}
+.chan label{display:grid;grid-template-columns:auto minmax(0,1fr) 2.2em;gap:8px;align-items:center;font-size:13px;font-weight:600}
+.chan .ca{color:var(--a)}.chan .cb{color:var(--b)}
+#vol-A{--thumb:var(--a)}#vol-B{--thumb:var(--b)}
+.phase{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center}
 .phase canvas{grid-column:1/-1;display:block;width:100%;height:52px;background:#0f1218;border-radius:10px}
 #phaseTxt{font-size:14px;font-weight:600}#phaseTxt.ok{color:#5df08a}
 .autobox summary{cursor:pointer;font-size:14px;color:var(--dim);padding:6px 0}
@@ -93,7 +102,15 @@ main{max-width:1320px;margin:auto;padding:8px clamp(14px,3vw,32px) 40px;display:
 .status{font-size:14px;color:var(--hot);min-height:21px}
 </style>
 <section class="mixer" aria-label="Mixer">
-  <div class="phase"><canvas id="phase" aria-label="Beat comparison of deck A and deck B"></canvas><div id="phaseTxt">Set the BPM on both decks to compare beats.</div><button data-g="align">Line up beats</button></div>
+  <div class="viz">
+    <div class="phase"><canvas id="phase" aria-label="Beat comparison of deck A and deck B"></canvas><div id="phaseTxt">Set the BPM on both decks to compare beats.</div><button data-g="align">Line up beats</button></div>
+    <div class="spec"><canvas id="spec" aria-label="Live frequency display of the mix"></canvas><span id="specTxt">Sound display off</span>
+      <div class="row"><button id="lTab" data-g="ltab">Use this tab's sound</button><button id="lMic" data-g="lmic">Use microphone</button><button id="lStop" data-g="lstop" hidden>Stop</button></div></div>
+  </div>
+  <div class="chan">
+    <label class="ca">Vol A <input type="range" id="vol-A" min="0" max="100" value="100" aria-label="Deck A volume"><span id="vv-A">100</span></label>
+    <label class="cb">Vol B <input type="range" id="vol-B" min="0" max="100" value="100" aria-label="Deck B volume"><span id="vv-B">100</span></label>
+  </div>
   <div class="xf"><span class="la">A</span><input type="range" id="xf" min="0" max="1000" value="0" aria-label="Crossfader"><span class="lb">B</span></div>
   <div class="row center">
     <button data-g="xa">◀ All A</button><button data-g="mid">Centre</button><button data-g="xb">All B ▶</button>
@@ -174,10 +191,11 @@ details input{width:100%;margin-top:6px}
       <li><b>BPM:</b> type it in, or hit <b>Tap</b> on the beat (4+ taps). Use ½ or ×2 if it reads double or half time.</li>
       <li><b>Beat wave:</b> each deck draws a wave that peaks on every beat, with a bright bar every 4 beats. Tap along while a track plays to set the speed and place the peaks, or press <b>Mark 1</b> on a downbeat. The grid is saved for next time.</li>
       <li><b>Beat match:</b> press <b>Sync</b> to match tempos. The mixer wave shows both decks; when the peaks overlap it says "Beats in line". <b>Line up beats</b> fixes it in one go, or use <b>Nudge</b>.</li>
+      <li><b>Sound display:</b> shows the bass, mids and highs of what you hear, live. On a laptop choose <b>Use this tab's sound</b>, pick this tab and switch on tab audio. On a tablet use the microphone, which listens to the speakers. It shows the whole mix, not each deck on its own.</li>
       <li><b>Cue:</b> press <b>Set cue</b> where the track should come in (e.g. the first downbeat). Mix now and auto mix start the incoming deck there.</li>
       <li><b>YouTube Music:</b> song links from music.youtube.com work on the decks. Playlist links can go in Up next if you add the search key.</li>
       <li><b>Auto mix:</b> fill <b>Up next</b>, play deck A and switch auto mix on. It syncs the next track, starts it at its cue and crossfades.</li>
-      <li><b>Limits:</b> the page can't hear YouTube's audio, so it can't detect BPM or find the beats on its own (that's what Tap and Mark 1 are for), and there's no EQ or filter. YouTube may round odd speeds; the deck tells you when it does.</li>
+      <li><b>Limits:</b> the page can't hear YouTube's audio, so it can't detect BPM or find the beats on its own (that's what Tap and Mark 1 are for), and there's no EQ or filter to change the sound (the sound display only shows it). YouTube may round odd speeds; the deck tells you when it does.</li>
     </ul>
   </section>
 </div>
@@ -225,7 +243,6 @@ const deckHTML=n=>`<section class="deck" id="deck-${n}" data-n="${n}">
  <div class="row"><button data-a="tdown">−0.5%</button><button data-a="treset">Reset</button><button data-a="tup">+0.5%</button><button class="sync" data-a="sync">Sync to ${n==='A'?'B':'A'}</button></div>
  <div class="note" id="note-${n}"></div></div>
 <div class="row"><span class="k">Nudge</span><button data-a="nl">◀ 30ms</button><button data-a="nr">30ms ▶</button><button data-a="bl">−1 beat</button><button data-a="br">+1 beat</button></div>
-<label class="vol">Deck volume<input type="range" id="vol-${n}" min="0" max="100" value="100"></label>
 </section>`;
 $('decks').innerHTML=deckHTML('A')+deckHTML('B');
 
@@ -347,7 +364,56 @@ function drawPhase(){
   }
   if(msg!==lastMsg){lastMsg=msg;const t=$('phaseTxt');t.textContent=msg;t.classList.toggle('ok',ok)}
 }
-(function frame(){try{drawDeck(decks.A);drawDeck(decks.B);drawPhase()}catch(e){}requestAnimationFrame(frame)})();
+(function frame(){try{drawDeck(decks.A);drawDeck(decks.B);drawPhase();drawSpec()}catch(e){}requestAnimationFrame(frame)})();
+
+/* ---------- live sound display ---------- */
+let actx=null,an=null,stream=null,bins=null,peaks=[];
+const BANDS=40,FMIN=30,FMAX=16000;
+if(!navigator.mediaDevices?.getDisplayMedia||matchMedia('(pointer:coarse)').matches)$('lTab').hidden=true;
+if(!navigator.mediaDevices?.getUserMedia)$('lMic').hidden=true;
+function stopListen(msg){
+  stream?.getTracks().forEach(t=>t.stop());stream=null;an=null;
+  $('lStop').hidden=true;$('lMic').hidden=!navigator.mediaDevices?.getUserMedia;
+  $('lTab').hidden=!navigator.mediaDevices?.getDisplayMedia||matchMedia('(pointer:coarse)').matches;
+  $('specTxt').textContent=msg||'Sound display off';
+}
+async function listen(kind){
+  stopListen('Starting…');
+  const ac={echoCancellation:false,noiseSuppression:false,autoGainControl:false};
+  try{
+    if(kind==='tab'){
+      stream=await navigator.mediaDevices.getDisplayMedia({video:true,audio:ac,preferCurrentTab:true,selfBrowserSurface:'include',systemAudio:'include'});
+      if(!stream.getAudioTracks().length){stopListen('No sound was shared. Choose this tab and switch on "Also share tab audio".');return}
+    }else stream=await navigator.mediaDevices.getUserMedia({audio:ac});
+    actx=actx||new (window.AudioContext||window.webkitAudioContext)();await actx.resume();
+    an=actx.createAnalyser();an.fftSize=4096;an.smoothingTimeConstant=0.55;an.minDecibels=-95;an.maxDecibels=-20;
+    actx.createMediaStreamSource(new MediaStream(stream.getAudioTracks())).connect(an);
+    bins=new Float32Array(an.frequencyBinCount);peaks=new Array(BANDS).fill(0);
+    stream.getAudioTracks()[0].addEventListener('ended',()=>stopListen());
+    $('lTab').hidden=$('lMic').hidden=true;$('lStop').hidden=false;
+    $('specTxt').textContent=kind==='tab'?"Listening to this tab's sound":'Listening through the microphone';
+  }catch(e){stopListen(e.name==='NotAllowedError'?'Permission was declined, so the display is off.':"Couldn't start: "+e.message)}
+}
+function drawSpec(){
+  const [x,w,h]=fit($('spec'));
+  if(!an){x.fillStyle='#3a4356';for(let i=0;i<BANDS;i++)x.fillRect(i*w/BANDS+1,h-4,w/BANDS-2,2);return}
+  an.getFloatFrequencyData(bins);
+  const ny=actx.sampleRate/2,n=bins.length,bw=w/BANDS;
+  for(let i=0;i<BANDS;i++){
+    const f0=FMIN*Math.pow(FMAX/FMIN,i/BANDS),f1=FMIN*Math.pow(FMAX/FMIN,(i+1)/BANDS);
+    let a=Math.floor(f0/ny*n),b=Math.max(a+1,Math.ceil(f1/ny*n)),sum=0;
+    for(let j=a;j<b&&j<n;j++)sum+=Math.pow(10,bins[j]/20);
+    const db=20*Math.log10(sum/(b-a)+1e-9);
+    const v=Math.max(0,Math.min(1,(db-an.minDecibels)/(an.maxDecibels-an.minDecibels)));
+    peaks[i]=Math.max(v,peaks[i]-0.012);
+    const t=i/(BANDS-1);
+    x.fillStyle=t<0.33?'#22e3d3':t<0.7?'#ffd23f':'#ff4fa3';
+    const bh=Math.max(2,v*(h-6));x.fillRect(i*bw+1,h-bh,bw-2,bh);
+    x.fillStyle='#eef1f7';x.fillRect(i*bw+1,h-Math.max(2,peaks[i]*(h-6))-2,bw-2,2);
+  }
+  x.font='600 11px "Chakra Petch",sans-serif';x.fillStyle='#9aa3b5';
+  x.fillText('Bass',6,12);x.fillText('Mids',w*0.42,12);x.fillText('Highs',w-38,12);
+}
 
 /* ---------- tempo & BPM ---------- */
 const effBpm=d=>d.bpm?d.bpm*d.applied:0;
@@ -587,6 +653,7 @@ document.addEventListener('click',e=>{
     if(g==='xa')setXf(0);else if(g==='xb')setXf(1000);else if(g==='mid')setXf(500);
     else if(g==='mixnow'){const f=liveDeck();transition(f,other(f))}
     else if(g==='align')align(other(liveDeck()));
+    else if(g==='ltab')listen('tab');else if(g==='lmic')listen('mic');else if(g==='lstop')stopListen();
     return;
   }
   if(b.dataset.l){
@@ -608,7 +675,7 @@ document.addEventListener('input',e=>{
   const el=e.target,m=el.id.match(/^(tempo|vol|bpm)-([AB])$/);
   if(m){const d=decks[m[2]];
     if(m[1]==='tempo')setTempo(d,+el.value);
-    else if(m[1]==='vol'){d.vol=+el.value;applyVolumes()}
+    else if(m[1]==='vol'){d.vol=+el.value;$('vv-'+d.n).textContent=el.value;applyVolumes()}
     else setBpm(d,el.value);
     return}
   if(el.id==='xf')setXf(+el.value);
