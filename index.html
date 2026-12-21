@@ -52,6 +52,7 @@ main{max-width:1320px;margin:auto;padding:8px clamp(14px,3vw,32px) 40px;display:
 .prog{height:6px;background:#0f1218;border-radius:3px;overflow:hidden}.bar{height:100%;width:0;background:var(--c)}
 .wave{display:block;width:100%;height:64px;background:#0f1218;border-radius:10px}
 .mark{border-color:var(--c)}
+.deck .auto{border-color:var(--c);color:var(--c);font-weight:600}.deck .auto.busy{background:var(--c);color:#0b0d12}
 .times{display:flex;justify-content:space-between;font-size:13px;color:var(--dim);font-variant-numeric:tabular-nums}
 .big{background:var(--c);color:#0b0d12;font-weight:700;border:0;min-width:96px}
 .bpmrow{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
@@ -188,7 +189,8 @@ details input{width:100%;margin-top:6px}
   <section class="panel help" aria-label="How to use">
     <h2 style="color:var(--ink)">How to mix</h2>
     <ul>
-      <li><b>BPM:</b> type it in, or hit <b>Tap</b> on the beat (4+ taps). Use ½ or ×2 if it reads double or half time.</li>
+      <li><b>Auto BPM:</b> with the other deck paused, press <b>Auto BPM</b>. The deck plays for about 10 seconds while the page listens, then sets the BPM and places the beats. Pick a part with a clear kick. On a laptop it uses this tab's sound, on a tablet the microphone.</li>
+      <li><b>BPM by hand:</b> type it in, or hit <b>Tap</b> on the beat (4+ taps). Use ½ or ×2 if it reads double or half time. <b>Mark 1</b> sets which beat starts the bar without moving the grid.</li>
       <li><b>Beat wave:</b> each deck draws a wave that peaks on every beat, with a bright bar every 4 beats. Tap along while a track plays to set the speed and place the peaks, or press <b>Mark 1</b> on a downbeat. The grid is saved for next time.</li>
       <li><b>Beat match:</b> press <b>Sync</b> to match tempos. The mixer wave shows both decks; when the peaks overlap it says "Beats in line". <b>Line up beats</b> fixes it in one go, or use <b>Nudge</b>.</li>
       <li><b>Sound display:</b> shows the bass, mids and highs of what you hear, live. On a laptop choose <b>Use this tab's sound</b>, pick this tab and switch on tab audio. On a tablet use the microphone, which listens to the speakers. It shows the whole mix, not each deck on its own.</li>
@@ -235,7 +237,7 @@ const deckHTML=n=>`<section class="deck" id="deck-${n}" data-n="${n}">
 <div class="row"><button class="big" data-a="play" id="play-${n}">Play</button><button data-a="cue">Cue</button><button data-a="setcue" id="setcue-${n}">Set cue</button></div>
 <div class="bpmrow">
  <div class="bpmbox"><label for="bpm-${n}">Track BPM</label><input id="bpm-${n}" type="number" step="0.1" min="40" max="250" inputmode="decimal"></div>
- <button class="tap" data-a="tap" id="tap-${n}">Tap</button><button class="mark" data-a="mark" id="mark-${n}">Mark 1</button><button data-a="half">½</button><button data-a="dbl">×2</button>
+ <button class="tap" data-a="tap" id="tap-${n}">Tap</button><button class="mark" data-a="mark" id="mark-${n}">Mark 1</button><button class="auto" data-a="auto" id="auto-${n}">Auto BPM</button><button data-a="half">½</button><button data-a="dbl">×2</button>
  <div class="eff"><span class="k">Playing at</span><b id="eff-${n}">–</b></div>
 </div>
 <div class="tempo"><label for="tempo-${n}">Tempo <b id="tv-${n}">+0.0%</b></label>
@@ -331,7 +333,8 @@ function sine(x,w,h,ph,perPx,px,col,alpha,lw){
 function drawDeck(d){
   const [x,w,h]=fit($('wave-'+d.n)),col=COL[d.n];
   x.font='600 13px "Chakra Petch",sans-serif';
-  if(!d.id||!d.bpm){x.fillStyle='#9aa3b5';x.fillText(d.id?'Set the BPM (type it or Tap) to see the beat':'No track loaded',10,h/2+4);return}
+  if(detecting===d&&!d.bpm){x.fillStyle=col;x.fillText('Listening… '+Math.max(0,Math.ceil((d.detectEnd-performance.now())/1000))+'s',10,h/2+4);return}
+  if(!d.id||!d.bpm){x.fillStyle='#9aa3b5';x.fillText(d.id?'Press Auto BPM, Tap along or type the BPM to see the beat':'No track loaded',10,h/2+4);return}
   const ph=phase(d),span=4,px=w*0.3,a=d.anchored?1:.35;
   for(let k=Math.floor(ph-px/w*span)-1;k<=ph+span;k++){
     const bx=px+(k-ph)*w/span,down=((k%4)+4)%4===0;
@@ -342,6 +345,7 @@ function drawDeck(d){
   const pulse=Math.max(0,1-frac(ph)*4),y=h/2-Math.cos(2*Math.PI*ph)*(h/2-8);
   x.beginPath();x.arc(px,y,5+pulse*7,0,7);x.fillStyle=col;x.globalAlpha=a*(.55+pulse*.45);x.fill();x.globalAlpha=1;
   x.fillStyle='#9aa3b5';
+  if(detecting===d){x.fillStyle=col;x.fillText('Listening… '+Math.max(0,Math.ceil((d.detectEnd-performance.now())/1000))+'s',10,16);return}
   x.fillText(d.anchored?'Beat '+(((Math.floor(ph)%4)+4)%4+1):'Tap along, or press Mark 1 on a beat, to place it',10,16);
 }
 let lastMsg='';
@@ -367,12 +371,12 @@ function drawPhase(){
 (function frame(){try{drawDeck(decks.A);drawDeck(decks.B);drawPhase();drawSpec()}catch(e){}requestAnimationFrame(frame)})();
 
 /* ---------- live sound display ---------- */
-let actx=null,an=null,stream=null,bins=null,peaks=[];
+let actx=null,an=null,stream=null,bins=null,peaks=[],srcNode=null,detecting=null;
 const BANDS=40,FMIN=30,FMAX=16000;
 if(!navigator.mediaDevices?.getDisplayMedia||matchMedia('(pointer:coarse)').matches)$('lTab').hidden=true;
 if(!navigator.mediaDevices?.getUserMedia)$('lMic').hidden=true;
 function stopListen(msg){
-  stream?.getTracks().forEach(t=>t.stop());stream=null;an=null;
+  stream?.getTracks().forEach(t=>t.stop());stream=null;an=null;srcNode=null;
   $('lStop').hidden=true;$('lMic').hidden=!navigator.mediaDevices?.getUserMedia;
   $('lTab').hidden=!navigator.mediaDevices?.getDisplayMedia||matchMedia('(pointer:coarse)').matches;
   $('specTxt').textContent=msg||'Sound display off';
@@ -387,7 +391,7 @@ async function listen(kind){
     }else stream=await navigator.mediaDevices.getUserMedia({audio:ac});
     actx=actx||new (window.AudioContext||window.webkitAudioContext)();await actx.resume();
     an=actx.createAnalyser();an.fftSize=4096;an.smoothingTimeConstant=0.55;an.minDecibels=-95;an.maxDecibels=-20;
-    actx.createMediaStreamSource(new MediaStream(stream.getAudioTracks())).connect(an);
+    srcNode=actx.createMediaStreamSource(new MediaStream(stream.getAudioTracks()));srcNode.connect(an);
     bins=new Float32Array(an.frequencyBinCount);peaks=new Array(BANDS).fill(0);
     stream.getAudioTracks()[0].addEventListener('ended',()=>stopListen());
     $('lTab').hidden=$('lMic').hidden=true;$('lStop').hidden=false;
@@ -413,6 +417,61 @@ function drawSpec(){
   }
   x.font='600 11px "Chakra Petch",sans-serif';x.fillStyle='#9aa3b5';
   x.fillText('Bass',6,12);x.fillText('Mids',w*0.42,12);x.fillText('Highs',w-38,12);
+}
+
+/* ---------- auto BPM & beat detection ---------- */
+const gainOf=d=>d.n==='A'?Math.cos(xf/1000*Math.PI/2):Math.sin(xf/1000*Math.PI/2);
+function analyse(env,med,dt,rate){
+  const n=env.length;if(n<300)return {err:'Not enough sound was heard.'};
+  const step=dt*rate;let a=0;for(let i=0;i<n;i++)a+=med[i]-i*step;a/=n;
+  let bad=0;for(let i=0;i<n;i++)if(Math.abs(med[i]-(a+i*step))>0.35)bad++;
+  if(bad>n*0.1)return {err:'The track jumped or paused while listening. Let it play straight through.'};
+  const mean=env.reduce((x,y)=>x+y,0)/n;if(mean<1e-4)return {err:"It couldn't hear the music. Turn the volume up or bring the tablet closer to the speaker."};
+  const o=env.map(v=>v-mean);
+  const lagMin=Math.floor(60/190/dt),lagMax=Math.ceil(60/70/dt),ac=[];
+  for(let lag=lagMin;lag<=lagMax*2&&lag<n/2;lag++){let s=0;for(let i=0;i+lag<n;i++)s+=o[i]*o[i+lag];ac[lag]=s/(n-lag)}
+  let bl=0,bs=-Infinity;
+  for(let lag=lagMin;lag<=lagMax;lag++){const sc=ac[lag]+0.5*(ac[2*lag]||0);if(sc>bs){bs=sc;bl=lag}}
+  const y0=ac[bl-1]??ac[bl],y1=ac[bl],y2=ac[bl+1]??ac[bl],den=y0-2*y1+y2,lagF=bl+(den?0.5*(y0-y2)/den:0);
+  let bpm=60/(lagF*dt)/rate;
+  while(bpm<78)bpm*=2;while(bpm>180)bpm/=2;
+  let best=-Infinity,bB=bpm,bP=0;
+  for(let b=bpm*0.98;b<=bpm*1.02;b+=0.02){
+    const P=60/(b*rate)/dt;
+    for(let ph=0;ph<P;ph+=0.5){let s=0,c=0;for(let k=ph;k<n-1;k+=P){const i=k|0,f=k-i;s+=env[i]*(1-f)+env[i+1]*f;c++}s/=c;if(s>best){best=s;bB=b;bP=ph}}
+  }
+  return {bpm:bB,anchor:a+bP*step,conf:best/mean};
+}
+async function detect(d){
+  if(detecting)return;
+  if(!d.id)return status(`Load a track on deck ${d.n} first.`);
+  const o=other(d);
+  if(o.ready&&o.player.getPlayerState?.()===1&&o.vol*gainOf(o)>5)return status(`Pause deck ${o.n} or turn it down, so only deck ${d.n} is heard while it listens.`);
+  if(!srcNode){await listen(!$('lTab').hidden?'tab':'mic');if(!srcNode)return status('Auto BPM needs the sound display on. Allow the microphone or tab sound, then try again.')}
+  if(d.vol<5)return status(`Turn up Vol ${d.n} so it can be heard.`);
+  const xfWas=xf;setXf(d.n==='A'?0:1000);
+  if(d.player.getPlayerState()!==1){d.player.unMute();d.player.playVideo()}
+  const N=512,sr=actx.sampleRate,dt=N/sr,secs=10,env=[],med=[];let prev=null;
+  const lp=actx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=170;
+  const sp=actx.createScriptProcessor(N,1,1),sink=actx.createGain();sink.gain.value=0;
+  srcNode.connect(lp);lp.connect(sp);sp.connect(sink);sink.connect(actx.destination);
+  const btn=$('auto-'+d.n);btn.classList.add('busy');
+  detecting=d;d.detectEnd=performance.now()+secs*1000+600;
+  status(`Listening to deck ${d.n}…`);
+  await new Promise(r=>setTimeout(r,600));
+  sp.onaudioprocess=e=>{
+    const x=e.inputBuffer.getChannelData(0);let s=0;for(let i=0;i<x.length;i++)s+=x[i]*x[i];
+    const en=Math.log10(1e-9+s/x.length);env.push(prev==null?0:Math.max(0,en-prev));prev=en;med.push(mediaNow(d));
+  };
+  await new Promise(r=>setTimeout(r,secs*1000));
+  sp.onaudioprocess=null;try{srcNode?.disconnect(lp)}catch(e){}lp.disconnect();sp.disconnect();sink.disconnect();
+  btn.classList.remove('busy');btn.textContent='Auto BPM';detecting=null;
+  if(o.player?.getPlayerState?.()!==1)setXf(xfWas);
+  const r=analyse(env,med,dt,d.applied||1);
+  if(r.err)return status(`Deck ${d.n}: ${r.err}`);
+  setBpm(d,r.bpm);d.anchor=r.anchor;d.anchored=true;upsert(d.id,{anchor:+r.anchor.toFixed(3)});
+  status(r.conf>1.6?`Deck ${d.n}: ${d.bpm} BPM, beats placed. Press Mark 1 on a downbeat to set the bar count.`
+    :`Deck ${d.n}: about ${d.bpm} BPM, but the beat wasn't clear. Check it by ear, or try a part of the song with a strong kick.`);
 }
 
 /* ---------- tempo & BPM ---------- */
@@ -604,7 +663,9 @@ document.addEventListener('pointerdown',e=>{
   const d=decks[b.closest('.deck').dataset.n];
   if(b.dataset.a==='tap')return tap(d);
   if(!d.ready||!d.id)return;
-  d.anchor=mediaNow(d);d.anchored=true;upsert(d.id,{anchor:+d.anchor.toFixed(3)});
+  const t=mediaNow(d);
+  if(d.anchored&&d.bpm){const beat=60/d.bpm;d.anchor+=Math.round((t-d.anchor)/beat)*beat}else d.anchor=t;
+  d.anchored=true;upsert(d.id,{anchor:+d.anchor.toFixed(3)});
   b.classList.add('hit');setTimeout(()=>b.classList.remove('hit'),120);
 });
 let lock=null;
@@ -643,6 +704,7 @@ document.addEventListener('click',e=>{
       dbl:()=>d.bpm&&setBpm(d,d.bpm*2),
       tdown:()=>setTempo(d,d.pct-0.5),tup:()=>setTempo(d,d.pct+0.5),treset:()=>setTempo(d,0),
       sync:()=>sync(d),
+      auto:()=>detect(d),
       nl:()=>p.seekTo(Math.max(0,t()-0.03),true),nr:()=>p.seekTo(t()+0.03,true),
       bl:()=>d.bpm&&p.seekTo(Math.max(0,t()-60/d.bpm),true),br:()=>d.bpm&&p.seekTo(t()+60/d.bpm,true)
     })[a]?.();
