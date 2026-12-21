@@ -50,12 +50,14 @@ main{max-width:1320px;margin:auto;padding:8px clamp(14px,3vw,32px) 40px;display:
 .screen{width:100%;height:clamp(200px,min(30vw,32vh),340px);background:#000;border-radius:12px;overflow:hidden}
 .screen iframe,.screen>div{width:100%;height:100%;display:block}
 .prog{height:6px;background:#0f1218;border-radius:3px;overflow:hidden}.bar{height:100%;width:0;background:var(--c)}
+.wave{display:block;width:100%;height:64px;background:#0f1218;border-radius:10px}
+.mark{border-color:var(--c)}
 .times{display:flex;justify-content:space-between;font-size:13px;color:var(--dim);font-variant-numeric:tabular-nums}
 .big{background:var(--c);color:#0b0d12;font-weight:700;border:0;min-width:96px}
 .bpmrow{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
 .bpmbox{display:grid;gap:2px}.bpmbox label{font-size:12px;color:var(--dim)}.bpmbox input{width:96px}
 .tap{min-width:84px;min-height:56px;font-size:18px;font-weight:700;border-color:var(--c)}
-.tap.hit{background:var(--c);color:#0b0d12}
+.mark.hit,.tap.hit{background:var(--c);color:#0b0d12}
 .eff{margin-left:auto;min-width:80px;text-align:right;display:grid}.eff b{font-size:30px;line-height:1;color:var(--c);font-variant-numeric:tabular-nums}
 .tempo{display:grid;gap:6px}.tempo label{font-size:13px;color:var(--dim)}.tempo b{color:var(--ink)}
 .sync{border-color:var(--c);color:var(--c);font-weight:600}
@@ -73,6 +75,9 @@ main{max-width:1320px;margin:auto;padding:8px clamp(14px,3vw,32px) 40px;display:
 .xf input{height:48px;--thumb:var(--hot)}
 .xf input::-webkit-slider-thumb{width:44px;height:44px;margin-top:-18px;border-radius:10px}
 .xf input::-moz-range-thumb{width:40px;height:40px;border-radius:10px}
+.phase{flex:1 1 100%;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center}
+.phase canvas{grid-column:1/-1;display:block;width:100%;height:52px;background:#0f1218;border-radius:10px}
+#phaseTxt{font-size:14px;font-weight:600}#phaseTxt.ok{color:#5df08a}
 .autobox summary{cursor:pointer;font-size:14px;color:var(--dim);padding:6px 0}
 @media(min-width:680px) and (pointer:coarse),(min-width:680px) and (max-height:900px){
  .mixer{position:sticky;bottom:0;z-index:5;padding:10px 14px calc(10px + env(safe-area-inset-bottom));box-shadow:0 -10px 30px #000a;gap:8px}
@@ -88,6 +93,7 @@ main{max-width:1320px;margin:auto;padding:8px clamp(14px,3vw,32px) 40px;display:
 .status{font-size:14px;color:var(--hot);min-height:21px}
 </style>
 <section class="mixer" aria-label="Mixer">
+  <div class="phase"><canvas id="phase" aria-label="Beat comparison of deck A and deck B"></canvas><div id="phaseTxt">Set the BPM on both decks to compare beats.</div><button data-g="align">Line up beats</button></div>
   <div class="xf"><span class="la">A</span><input type="range" id="xf" min="0" max="1000" value="0" aria-label="Crossfader"><span class="lb">B</span></div>
   <div class="row center">
     <button data-g="xa">◀ All A</button><button data-g="mid">Centre</button><button data-g="xb">All B ▶</button>
@@ -102,6 +108,7 @@ main{max-width:1320px;margin:auto;padding:8px clamp(14px,3vw,32px) 40px;display:
     <label>Fade <input type="number" id="fade" value="16" min="2" max="90"> s</label>
     <label>Start <input type="number" id="mixat" value="30" min="3" max="180"> s before the end</label>
     <label><input type="checkbox" id="osync" checked> Sync tempo</label>
+    <label><input type="checkbox" id="obeat" checked> Line up beats</label>
     <label><input type="checkbox" id="oglide" checked> Ease back to original tempo after</label>
     <label><input type="checkbox" id="owake" checked> Keep screen on while playing</label>
   </div>
@@ -165,11 +172,12 @@ details input{width:100%;margin-top:6px}
     <h2 style="color:var(--ink)">How to mix</h2>
     <ul>
       <li><b>BPM:</b> type it in, or hit <b>Tap</b> on the beat (4+ taps). Use ½ or ×2 if it reads double or half time.</li>
-      <li><b>Beat match:</b> press <b>Sync</b> to match tempos. Then line up the kicks with the <b>Nudge</b> and <b>beat</b> buttons while listening.</li>
+      <li><b>Beat wave:</b> each deck draws a wave that peaks on every beat, with a bright bar every 4 beats. Tap along while a track plays to set the speed and place the peaks, or press <b>Mark 1</b> on a downbeat. The grid is saved for next time.</li>
+      <li><b>Beat match:</b> press <b>Sync</b> to match tempos. The mixer wave shows both decks; when the peaks overlap it says "Beats in line". <b>Line up beats</b> fixes it in one go, or use <b>Nudge</b>.</li>
       <li><b>Cue:</b> press <b>Set cue</b> where the track should come in (e.g. the first downbeat). Mix now and auto mix start the incoming deck there.</li>
       <li><b>YouTube Music:</b> song links from music.youtube.com work on the decks. Playlist links can go in Up next if you add the search key.</li>
       <li><b>Auto mix:</b> fill <b>Up next</b>, play deck A and switch auto mix on. It syncs the next track, starts it at its cue and crossfades.</li>
-      <li><b>Limits:</b> the page can't hear YouTube's audio, so it can't detect BPM or line up downbeats on its own, and there's no EQ or filter. YouTube may round odd speeds; the deck tells you when it does.</li>
+      <li><b>Limits:</b> the page can't hear YouTube's audio, so it can't detect BPM or find the beats on its own (that's what Tap and Mark 1 are for), and there's no EQ or filter. YouTube may round odd speeds; the deck tells you when it does.</li>
     </ul>
   </section>
 </div>
@@ -192,7 +200,7 @@ function videoId(s){
   return m?m[1]:null;
 }
 
-const mk=n=>({n,player:null,ready:false,id:null,title:'',artist:'',bpm:0,pct:0,applied:1,vol:100,cue:0,taps:[],fresh:false});
+const mk=n=>({n,player:null,ready:false,id:null,title:'',artist:'',bpm:0,pct:0,applied:1,vol:100,cue:0,taps:[],tapM:[],anchor:0,anchored:false,fresh:false,_lt:0,_ls:0});
 const decks={A:mk('A'),B:mk('B')};
 const other=d=>d.n==='A'?decks.B:decks.A;
 let xf=0,mixing=false;
@@ -205,10 +213,11 @@ const deckHTML=n=>`<section class="deck" id="deck-${n}" data-n="${n}">
 <div class="screen"><div id="player-${n}"></div></div>
 <div class="prog"><div class="bar" id="bar-${n}"></div></div>
 <div class="times"><span id="time-${n}">0:00 / 0:00</span><span id="left-${n}"></span></div>
+<canvas class="wave" id="wave-${n}" aria-label="Beat wave for deck ${n}"></canvas>
 <div class="row"><button class="big" data-a="play" id="play-${n}">Play</button><button data-a="cue">Cue</button><button data-a="setcue" id="setcue-${n}">Set cue</button></div>
 <div class="bpmrow">
  <div class="bpmbox"><label for="bpm-${n}">Track BPM</label><input id="bpm-${n}" type="number" step="0.1" min="40" max="250" inputmode="decimal"></div>
- <button class="tap" data-a="tap" id="tap-${n}">Tap</button><button data-a="half">½</button><button data-a="dbl">×2</button>
+ <button class="tap" data-a="tap" id="tap-${n}">Tap</button><button class="mark" data-a="mark" id="mark-${n}">Mark 1</button><button data-a="half">½</button><button data-a="dbl">×2</button>
  <div class="eff"><span class="k">Playing at</span><b id="eff-${n}">–</b></div>
 </div>
 <div class="tempo"><label for="tempo-${n}">Tempo <b id="tv-${n}">+0.0%</b></label>
@@ -258,8 +267,9 @@ function onState(d,s){
 
 function loadDeck(d,id,play){
   if(!d.ready){d.pendingId=id;d.pendingPlay=play;return}
-  d.id=id;d.fresh=true;d.cue=0;d.title='';d.artist='';d.taps=[];
+  d.id=id;d.fresh=true;d.cue=0;d.title='';d.artist='';d.taps=[];d.tapM=[];
   const known=lib[id]||{};
+  d.anchor=known.anchor??0;d.anchored=known.anchor!=null;
   $('title-'+d.n).textContent=known.title||'Loading…';$('artist-'+d.n).textContent=known.artist||'';
   setBpm(d,known.bpm||0,false);
   d.pct=0;$('tempo-'+d.n).value=0;
@@ -268,6 +278,76 @@ function loadDeck(d,id,play){
   $('setcue-'+d.n).textContent='Set cue';
   showTempo(d);renderMatches();
 }
+
+/* ---------- beat phase & waves ---------- */
+const COL={A:'#22e3d3',B:'#ff4fa3'};
+function mediaNow(d){
+  if(!d.ready||!d.id)return 0;
+  const t=d.player.getCurrentTime?.()||0,now=performance.now();
+  if(t!==d._lt){d._lt=t;d._ls=now}
+  return d.player.getPlayerState?.()===1?d._lt+Math.min(1,(now-d._ls)/1000)*(d.applied||1):t;
+}
+const phase=d=>d.bpm?(mediaNow(d)-d.anchor)*d.bpm/60:0;
+const frac=x=>x-Math.floor(x);
+function relK(from,to){const ta=effBpm(from),tb=effBpm(to);let k=1;if(!ta||!tb)return 1;while(tb*k/ta>1.41)k/=2;while(tb*k/ta<0.71)k*=2;return k}
+function phaseDiffMs(from,to){
+  if(!from.bpm||!to.bpm||!from.anchored||!to.anchored||!from.id||!to.id)return null;
+  const dp=frac(relK(from,to)*phase(to)-phase(from)+0.5)-0.5;
+  return dp*60000/effBpm(from);
+}
+function align(to,quiet){
+  const from=other(to),ms=phaseDiffMs(from,to);
+  if(ms==null){if(!quiet)status('To line up beats, set the BPM and tap along (or press Mark 1 on a beat) on both decks.');return}
+  to.player.seekTo(Math.max(0,mediaNow(to)-ms/1000*(to.applied||1)),true);
+  if(!quiet)status(`Moved deck ${to.n} ${Math.abs(ms).toFixed(0)} ms ${ms>0?'back':'forward'} to line up with deck ${from.n}.`);
+}
+function fit(c){
+  const r=devicePixelRatio||1,w=c.clientWidth,h=c.clientHeight;
+  if(c.width!==Math.round(w*r)||c.height!==Math.round(h*r)){c.width=Math.round(w*r);c.height=Math.round(h*r)}
+  const x=c.getContext('2d');x.setTransform(r,0,0,r,0,0);x.clearRect(0,0,w,h);return [x,w,h];
+}
+function sine(x,w,h,ph,perPx,px,col,alpha,lw){
+  x.beginPath();
+  for(let i=0;i<=w;i+=2){const y=h/2-Math.cos(2*Math.PI*(ph+(i-px)*perPx))*(h/2-8);i?x.lineTo(i,y):x.moveTo(i,y)}
+  x.globalAlpha=alpha;x.strokeStyle=col;x.lineWidth=lw;x.stroke();x.globalAlpha=1;
+}
+function drawDeck(d){
+  const [x,w,h]=fit($('wave-'+d.n)),col=COL[d.n];
+  x.font='600 13px "Chakra Petch",sans-serif';
+  if(!d.id||!d.bpm){x.fillStyle='#9aa3b5';x.fillText(d.id?'Set the BPM (type it or Tap) to see the beat':'No track loaded',10,h/2+4);return}
+  const ph=phase(d),span=4,px=w*0.3,a=d.anchored?1:.35;
+  for(let k=Math.floor(ph-px/w*span)-1;k<=ph+span;k++){
+    const bx=px+(k-ph)*w/span,down=((k%4)+4)%4===0;
+    x.globalAlpha=a;x.fillStyle=down?col:'#3a4356';x.fillRect(bx-(down?1.5:.5),down?4:12,down?3:1,h-(down?8:24));
+  }
+  x.globalAlpha=1;sine(x,w,h,ph,span/w,px,col,a,2.5);
+  x.fillStyle='#eef1f7';x.fillRect(px-1,0,2,h);
+  const pulse=Math.max(0,1-frac(ph)*4),y=h/2-Math.cos(2*Math.PI*ph)*(h/2-8);
+  x.beginPath();x.arc(px,y,5+pulse*7,0,7);x.fillStyle=col;x.globalAlpha=a*(.55+pulse*.45);x.fill();x.globalAlpha=1;
+  x.fillStyle='#9aa3b5';
+  x.fillText(d.anchored?'Beat '+(((Math.floor(ph)%4)+4)%4+1):'Tap along, or press Mark 1 on a beat, to place it',10,16);
+}
+let lastMsg='';
+function drawPhase(){
+  const [x,w,h]=fit($('phase')),px=w*0.3,win=2;
+  for(const d of [decks.A,decks.B]){
+    if(!d.id||!d.bpm)continue;
+    const k=d===decks.B?relK(decks.A,decks.B):1;
+    sine(x,w,h,phase(d)*k,win/w*effBpm(d)*k/60,px,COL[d.n],d.anchored?.95:.3,2);
+  }
+  x.fillStyle='#eef1f7';x.fillRect(px-1,0,2,h);
+  const A=decks.A,B=decks.B;let msg,ok=false;
+  if(!A.bpm||!B.bpm||!A.id||!B.id)msg='Set the BPM on both decks to compare beats.';
+  else if(!A.anchored||!B.anchored)msg='Tap along (or press Mark 1 on a beat) on both decks to place the beats.';
+  else{
+    const off=(effBpm(B)*relK(A,B)-effBpm(A))/effBpm(A)*100,ms=phaseDiffMs(A,B);
+    if(Math.abs(off)>0.6)msg=`Tempos differ by ${off.toFixed(1)}%. Press Sync first.`;
+    else if(Math.abs(ms)<15){msg='Beats in line ✓';ok=true}
+    else msg=`B is ${Math.abs(ms).toFixed(0)} ms ${ms>0?'ahead of':'behind'} A`;
+  }
+  if(msg!==lastMsg){lastMsg=msg;const t=$('phaseTxt');t.textContent=msg;t.classList.toggle('ok',ok)}
+}
+(function frame(){try{drawDeck(decks.A);drawDeck(decks.B);drawPhase()}catch(e){}requestAnimationFrame(frame)})();
 
 /* ---------- tempo & BPM ---------- */
 const effBpm=d=>d.bpm?d.bpm*d.applied:0;
@@ -296,12 +376,18 @@ function setBpm(d,v,save=true){
 }
 function tap(d){
   const now=performance.now(),b=$('tap-'+d.n);
-  if(d.taps.length&&now-d.taps[d.taps.length-1]>2000)d.taps=[];
-  d.taps.push(now);if(d.taps.length>12)d.taps.shift();
+  if(d.taps.length&&now-d.taps[d.taps.length-1]>2000){d.taps=[];d.tapM=[]}
+  d.taps.push(now);d.tapM.push(mediaNow(d));if(d.taps.length>12){d.taps.shift();d.tapM.shift()}
   b.classList.add('hit');setTimeout(()=>b.classList.remove('hit'),90);
   if(d.taps.length>=4){
     const iv=(d.taps[d.taps.length-1]-d.taps[0])/(d.taps.length-1);
     setBpm(d,60000/iv/(d.applied||1));
+    if(d.id&&d.player.getPlayerState?.()===1){
+      const beat=60/d.bpm,m0=d.tapM[0];let sx=0,sy=0;
+      for(const m of d.tapM){const a=2*Math.PI*((m-m0)/beat);sx+=Math.cos(a);sy+=Math.sin(a)}
+      const f=Math.atan2(sy,sx)/(2*Math.PI);
+      d.anchor=m0+f*beat;d.anchored=true;upsert(d.id,{anchor:+d.anchor.toFixed(3)});
+    }
     b.textContent='Tap';
   }else b.textContent='Tap '+d.taps.length;
 }
@@ -334,7 +420,11 @@ async function transition(from,to){
   if(!to.id||!to.ready){status(`Load a track on deck ${to.n} first.`);return}
   mixing=true;
   if($('osync').checked)sync(to,true);
-  to.player.unMute();to.player.seekTo(to.cue||0,true);to.player.playVideo();
+  let startAt=to.cue||0;
+  const lineUp=$('obeat').checked&&from.anchored&&to.anchored&&from.bpm&&to.bpm;
+  if(lineUp&&relK(from,to)===1)startAt+=frac(phase(from)-(startAt-to.anchor)*to.bpm/60)*60/to.bpm;
+  to.player.unMute();to.player.seekTo(startAt,true);to.player.playVideo();
+  if(lineUp)setTimeout(()=>{const ms=phaseDiffMs(from,to);if(ms!=null&&Math.abs(ms)>20)align(to,true)},1800);
   const fade=Math.max(2,+$('fade').value||16)*1000,start=xf,end=to.n==='B'?1000:0,t0=performance.now();
   status(`Mixing into deck ${to.n}${to.title?': '+to.title:''}…`);
   await new Promise(res=>{const step=()=>{const k=Math.min(1,(performance.now()-t0)/fade);setXf(start+(end-start)*k);k<1?setTimeout(step,50):res()};step()});
@@ -443,7 +533,14 @@ async function addPlaylist(pl){
 }
 
 /* ---------- tablet: instant tap, wake lock ---------- */
-document.addEventListener('pointerdown',e=>{const b=e.target.closest('[data-a="tap"]');if(!b)return;e.preventDefault();tap(decks[b.closest('.deck').dataset.n])});
+document.addEventListener('pointerdown',e=>{
+  const b=e.target.closest('[data-a="tap"],[data-a="mark"]');if(!b)return;e.preventDefault();
+  const d=decks[b.closest('.deck').dataset.n];
+  if(b.dataset.a==='tap')return tap(d);
+  if(!d.ready||!d.id)return;
+  d.anchor=mediaNow(d);d.anchored=true;upsert(d.id,{anchor:+d.anchor.toFixed(3)});
+  b.classList.add('hit');setTimeout(()=>b.classList.remove('hit'),120);
+});
 let lock=null;
 async function wake(){
   const on=$('owake').checked&&Object.values(decks).some(d=>d.ready&&d.player.getPlayerState?.()===1);
@@ -470,7 +567,7 @@ document.addEventListener('click',e=>{
   const sec=b.closest('.deck');
   if(sec&&b.dataset.a){
     const d=decks[sec.dataset.n],p=d.player,a=b.dataset.a;
-    if(!d.ready||a==='tap')return;
+    if(!d.ready||a==='tap'||a==='mark')return;
     const t=()=>p.getCurrentTime()||0;
     ({
       play:()=>{if(!d.id)return status(`Load a track on deck ${d.n} first.`);p.getPlayerState()===1?p.pauseVideo():(p.unMute(),p.playVideo())},
@@ -489,6 +586,7 @@ document.addEventListener('click',e=>{
     const g=b.dataset.g;
     if(g==='xa')setXf(0);else if(g==='xb')setXf(1000);else if(g==='mid')setXf(500);
     else if(g==='mixnow'){const f=liveDeck();transition(f,other(f))}
+    else if(g==='align')align(other(liveDeck()));
     return;
   }
   if(b.dataset.l){
@@ -515,13 +613,13 @@ document.addEventListener('input',e=>{
     return}
   if(el.id==='xf')setXf(+el.value);
   if(['ref','tol','same'].includes(el.id))renderMatches();
-  if(['fade','mixat','osync','oglide','owake','apikey'].includes(el.id)){
-    store('ytmix.opts',{fade:+$('fade').value,mixat:+$('mixat').value,sync:$('osync').checked,glide:$('oglide').checked,wake:$('owake').checked,key:$('apikey').value.trim()});
+  if(['fade','mixat','osync','obeat','oglide','owake','apikey'].includes(el.id)){
+    store('ytmix.opts',{fade:+$('fade').value,mixat:+$('mixat').value,sync:$('osync').checked,beat:$('obeat').checked,glide:$('oglide').checked,wake:$('owake').checked,key:$('apikey').value.trim()});
   }
   if(el.id==='auto')status(el.checked?(queue.length||other(liveDeck()).fresh?'Auto mix on. It will mix into the next track near the end of this one.':'Auto mix on. Add tracks to Up next so it has something to mix into.'):'Auto mix off.');
 });
 
-$('fade').value=opts.fade;$('mixat').value=opts.mixat;$('osync').checked=opts.sync;$('oglide').checked=opts.glide;$('owake').checked=opts.wake!==false;$('apikey').value=opts.key||'';
+$('fade').value=opts.fade;$('mixat').value=opts.mixat;$('osync').checked=opts.sync;$('oglide').checked=opts.glide;$('owake').checked=opts.wake!==false;$('obeat').checked=opts.beat!==false;$('apikey').value=opts.key||'';
 renderLib();renderQueue();renderMatches();
 for(const d of Object.values(decks))showTempo(d);
 }
