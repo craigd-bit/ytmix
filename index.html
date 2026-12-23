@@ -129,6 +129,7 @@ main{max-width:1320px;margin:auto;padding:8px clamp(14px,3vw,32px) 40px;display:
     <label><input type="checkbox" id="obeat" checked> Line up beats</label>
     <label><input type="checkbox" id="oglide" checked> Ease back to original tempo after</label>
     <label><input type="checkbox" id="owake" checked> Keep screen on while playing</label>
+    <label><input type="checkbox" id="oauto" checked> Detect BPM automatically</label>
   </div>
   </details>
 </section>
@@ -189,10 +190,11 @@ details input{width:100%;margin-top:6px}
   <section class="panel help" aria-label="How to use">
     <h2 style="color:var(--ink)">How to mix</h2>
     <ul>
-      <li><b>Auto BPM:</b> with the other deck paused, press <b>Auto BPM</b>. The deck plays for about 10 seconds while the page listens, then sets the BPM and places the beats. Pick a part with a clear kick. On a laptop it uses this tab's sound, on a tablet the microphone.</li>
+      <li><b>Automatic BPM:</b> with the sound display on, any track that plays on its own for 10 seconds gets its BPM and beats detected by itself, once, and saved.</li>
+      <li><b>Auto BPM button:</b> with the other deck paused, press <b>Auto BPM</b>. The deck plays for about 10 seconds while the page listens, then sets the BPM and places the beats. Pick a part with a clear kick. On a laptop it uses this tab's sound, on a tablet the microphone.</li>
       <li><b>BPM by hand:</b> type it in, or hit <b>Tap</b> on the beat (4+ taps). Use ½ or ×2 if it reads double or half time. <b>Mark 1</b> sets which beat starts the bar without moving the grid.</li>
       <li><b>Beat wave:</b> each deck draws a wave that peaks on every beat, with a bright bar every 4 beats. Tap along while a track plays to set the speed and place the peaks, or press <b>Mark 1</b> on a downbeat. The grid is saved for next time.</li>
-      <li><b>Beat match:</b> press <b>Sync</b> to match tempos. The mixer wave shows both decks; when the peaks overlap it says "Beats in line". <b>Line up beats</b> fixes it in one go, or use <b>Nudge</b>.</li>
+      <li><b>Beat match:</b> press <b>Sync</b> to match tempos. The mixer wave shows both decks; when the peaks overlap it says "Beats in line". <b>Line up beats</b> fixes it in one go, or hold <b>Slower</b> / <b>Faster</b> to ease a deck back or forward, like a jog wheel.</li>
       <li><b>Sound display:</b> shows the bass, mids and highs of what you hear, live. On a laptop choose <b>Use this tab's sound</b>, pick this tab and switch on tab audio. On a tablet use the microphone, which listens to the speakers. It shows the whole mix, not each deck on its own.</li>
       <li><b>Cue:</b> press <b>Set cue</b> where the track should come in (e.g. the first downbeat). Mix now and auto mix start the incoming deck there.</li>
       <li><b>YouTube Music:</b> song links from music.youtube.com work on the decks. Playlist links can go in Up next if you add the search key.</li>
@@ -244,7 +246,7 @@ const deckHTML=n=>`<section class="deck" id="deck-${n}" data-n="${n}">
  <input type="range" id="tempo-${n}" min="-30" max="30" step="0.5" value="0">
  <div class="row"><button data-a="tdown">−0.5%</button><button data-a="treset">Reset</button><button data-a="tup">+0.5%</button><button class="sync" data-a="sync">Sync to ${n==='A'?'B':'A'}</button></div>
  <div class="note" id="note-${n}"></div></div>
-<div class="row"><span class="k">Nudge</span><button data-a="nl">◀ 30ms</button><button data-a="nr">30ms ▶</button><button data-a="bl">−1 beat</button><button data-a="br">+1 beat</button></div>
+<div class="row"><span class="k">Nudge (hold)</span><button data-a="jl">◀ Slower</button><button data-a="jr">Faster ▶</button><button data-a="bl">−1 beat</button><button data-a="br">+1 beat</button></div>
 </section>`;
 $('decks').innerHTML=deckHTML('A')+deckHTML('B');
 
@@ -258,7 +260,7 @@ window.onYouTubeIframeAPIReady=()=>{
       events:{
         onReady:()=>{d.ready=true;applyVolumes();if(d.pendingId){const id=d.pendingId;d.pendingId=null;loadDeck(d,id,d.pendingPlay)}},
         onStateChange:e=>onState(d,e.data),
-        onPlaybackRateChange:e=>{d.applied=e.data;showTempo(d)},
+        onPlaybackRateChange:e=>{if(!d.bendRate){d.applied=e.data;showTempo(d)}},
         onError:e=>status(`Deck ${d.n}: `+([101,150].includes(e.data)?"the owner doesn't allow this video to play outside YouTube. Try another upload of the song.":'YouTube could not play this video (error '+e.data+').'))
       }});
   }
@@ -302,9 +304,33 @@ function loadDeck(d,id,play){
 const COL={A:'#22e3d3',B:'#ff4fa3'};
 function mediaNow(d){
   if(!d.ready||!d.id)return 0;
-  const t=d.player.getCurrentTime?.()||0,now=performance.now();
+  const p=d.player,t=p.getCurrentTime?.()||0,now=performance.now();
+  if(p.getPlayerState?.()!==1){d._clk=null;d._lt=t;return t}
+  const r=d.bendRate||d.applied||1;
   if(t!==d._lt){d._lt=t;d._ls=now}
-  return d.player.getPlayerState?.()===1?d._lt+Math.min(1,(now-d._ls)/1000)*(d.applied||1):t;
+  const est=d._lt+Math.min(1,(now-d._ls)/1000)*r;
+  const c=d._clk;
+  if(!c){d._clk={v:est,at:now};return est}
+  let v=c.v+(now-c.at)/1000*r;const err=est-v;
+  v=Math.abs(err)>0.3?est:v+err*Math.min(1,(now-c.at)/400);
+  d._clk={v,at:now};return v;
+}
+/* smooth nudges: briefly speed up or slow down instead of skipping */
+function bendStart(d,dir,amt=0.06){
+  if(!d.ready||!d.id||d.player.getPlayerState?.()!==1)return false;
+  const r=+((1+d.pct/100)*(1+dir*amt)).toFixed(4);
+  d.bendRate=r;d.player.setPlaybackRate(r);
+  if(d.canBend===undefined)setTimeout(()=>{if(d.bendRate===r)d.canBend=Math.abs(d.player.getPlaybackRate()-r)<0.004},250);
+  return true;
+}
+function bendEnd(d){if(!d.bendRate)return;d.bendRate=null;clearTimeout(d._bt);d.player.setPlaybackRate(+(1+d.pct/100).toFixed(4))}
+function seekBy(d,ms){d.player.seekTo(Math.max(0,(d.player.getCurrentTime()||0)+ms/1000*(d.applied||1)),true);d._clk=null}
+function shift(d,ms){
+  if(d.canBend===false||Math.abs(ms)>450||d.player.getPlayerState?.()!==1)return seekBy(d,ms);
+  const amt=Math.min(0.1,Math.max(0.04,Math.abs(ms)/2500));
+  if(!bendStart(d,Math.sign(ms),amt))return seekBy(d,ms);
+  d._bt=setTimeout(()=>bendEnd(d),Math.abs(ms)/amt);
+  setTimeout(()=>{if(d.canBend===false&&d.bendRate){bendEnd(d);seekBy(d,ms)}},300);
 }
 const phase=d=>d.bpm?(mediaNow(d)-d.anchor)*d.bpm/60:0;
 const frac=x=>x-Math.floor(x);
@@ -317,11 +343,13 @@ function phaseDiffMs(from,to){
 function align(to,quiet){
   const from=other(to),ms=phaseDiffMs(from,to);
   if(ms==null){if(!quiet)status('To line up beats, set the BPM and tap along (or press Mark 1 on a beat) on both decks.');return}
-  to.player.seekTo(Math.max(0,mediaNow(to)-ms/1000*(to.applied||1)),true);
+  shift(to,-ms);
   if(!quiet)status(`Moved deck ${to.n} ${Math.abs(ms).toFixed(0)} ms ${ms>0?'back':'forward'} to line up with deck ${from.n}.`);
 }
+const sizes=new Map(),ro=new ResizeObserver(es=>{for(const e of es)sizes.set(e.target,[e.contentRect.width,e.contentRect.height])});
 function fit(c){
-  const r=devicePixelRatio||1,w=c.clientWidth,h=c.clientHeight;
+  if(!sizes.has(c)){ro.observe(c);sizes.set(c,[c.clientWidth,c.clientHeight])}
+  const r=devicePixelRatio||1,[w,h]=sizes.get(c);
   if(c.width!==Math.round(w*r)||c.height!==Math.round(h*r)){c.width=Math.round(w*r);c.height=Math.round(h*r)}
   const x=c.getContext('2d');x.setTransform(r,0,0,r,0,0);x.clearRect(0,0,w,h);return [x,w,h];
 }
@@ -333,7 +361,7 @@ function sine(x,w,h,ph,perPx,px,col,alpha,lw){
 function drawDeck(d){
   const [x,w,h]=fit($('wave-'+d.n)),col=COL[d.n];
   x.font='600 13px "Chakra Petch",sans-serif';
-  if(detecting===d&&!d.bpm){x.fillStyle=col;x.fillText('Listening… '+Math.max(0,Math.ceil((d.detectEnd-performance.now())/1000))+'s',10,h/2+4);return}
+  if(detecting===d&&!d.bpm){x.fillStyle=col;x.fillText('Detecting BPM… '+Math.max(0,Math.ceil((d.detectEnd-performance.now())/1000))+'s',10,h/2+4);return}
   if(!d.id||!d.bpm){x.fillStyle='#9aa3b5';x.fillText(d.id?'Press Auto BPM, Tap along or type the BPM to see the beat':'No track loaded',10,h/2+4);return}
   const ph=phase(d),span=4,px=w*0.3,a=d.anchored?1:.35;
   for(let k=Math.floor(ph-px/w*span)-1;k<=ph+span;k++){
@@ -345,7 +373,7 @@ function drawDeck(d){
   const pulse=Math.max(0,1-frac(ph)*4),y=h/2-Math.cos(2*Math.PI*ph)*(h/2-8);
   x.beginPath();x.arc(px,y,5+pulse*7,0,7);x.fillStyle=col;x.globalAlpha=a*(.55+pulse*.45);x.fill();x.globalAlpha=1;
   x.fillStyle='#9aa3b5';
-  if(detecting===d){x.fillStyle=col;x.fillText('Listening… '+Math.max(0,Math.ceil((d.detectEnd-performance.now())/1000))+'s',10,16);return}
+  if(detecting===d){x.fillStyle=col;x.fillText('Detecting BPM… '+Math.max(0,Math.ceil((d.detectEnd-performance.now())/1000))+'s',10,16);return}
   x.fillText(d.anchored?'Beat '+(((Math.floor(ph)%4)+4)%4+1):'Tap along, or press Mark 1 on a beat, to place it',10,16);
 }
 let lastMsg='';
@@ -368,7 +396,7 @@ function drawPhase(){
   }
   if(msg!==lastMsg){lastMsg=msg;const t=$('phaseTxt');t.textContent=msg;t.classList.toggle('ok',ok)}
 }
-(function frame(){try{drawDeck(decks.A);drawDeck(decks.B);drawPhase();drawSpec()}catch(e){}requestAnimationFrame(frame)})();
+(function frame(){if(!document.hidden)try{drawDeck(decks.A);drawDeck(decks.B);drawPhase();drawSpec()}catch(e){}requestAnimationFrame(frame)})();
 
 /* ---------- live sound display ---------- */
 let actx=null,an=null,stream=null,bins=null,peaks=[],srcNode=null,detecting=null;
@@ -420,6 +448,13 @@ function drawSpec(){
 }
 
 /* ---------- auto BPM & beat detection ---------- */
+let hinted=false;
+async function autoListen(){
+  if(srcNode||!$('oauto').checked||!navigator.mediaDevices?.getUserMedia)return;
+  try{const st=await navigator.permissions?.query({name:'microphone'});
+    if(st?.state==='granted'&&$('lTab').hidden)return listen('mic');}catch(e){}
+  if(!hinted){hinted=true;setTimeout(()=>status(`Tip: turn on the sound display (${$('lTab').hidden?'Use microphone':"Use this tab's sound"}) and each track's BPM is detected by itself as it plays on its own.`),800)}
+}
 const gainOf=d=>d.n==='A'?Math.cos(xf/1000*Math.PI/2):Math.sin(xf/1000*Math.PI/2);
 function analyse(env,med,dt,rate){
   const n=env.length;if(n<300)return {err:'Not enough sound was heard.'};
@@ -442,34 +477,46 @@ function analyse(env,med,dt,rate){
   }
   return {bpm:bB,anchor:a+bP*step,conf:best/mean};
 }
-async function detect(d){
+const audible=x=>x.ready&&x.id&&x.player.getPlayerState?.()===1&&x.vol*gainOf(x)>5;
+async function detect(d,auto){
   if(detecting)return;
-  if(!d.id)return status(`Load a track on deck ${d.n} first.`);
-  const o=other(d);
-  if(o.ready&&o.player.getPlayerState?.()===1&&o.vol*gainOf(o)>5)return status(`Pause deck ${o.n} or turn it down, so only deck ${d.n} is heard while it listens.`);
-  if(!srcNode){await listen(!$('lTab').hidden?'tab':'mic');if(!srcNode)return status('Auto BPM needs the sound display on. Allow the microphone or tab sound, then try again.')}
-  if(d.vol<5)return status(`Turn up Vol ${d.n} so it can be heard.`);
-  const xfWas=xf;setXf(d.n==='A'?0:1000);
-  if(d.player.getPlayerState()!==1){d.player.unMute();d.player.playVideo()}
+  const o=other(d);let xfWas=xf;
+  if(auto){if(!srcNode||!audible(d)||audible(o))return}
+  else{
+    if(!d.id)return status(`Load a track on deck ${d.n} first.`);
+    if(audible(o))return status(`Pause deck ${o.n} or turn it down, so only deck ${d.n} is heard while it listens.`);
+    if(!srcNode){await listen(!$('lTab').hidden?'tab':'mic');if(!srcNode)return status('Auto BPM needs the sound display on. Allow the microphone or tab sound, then try again.')}
+    if(d.vol<5)return status(`Turn up Vol ${d.n} so it can be heard.`);
+    setXf(d.n==='A'?0:1000);
+    if(d.player.getPlayerState()!==1){d.player.unMute();d.player.playVideo()}
+  }
   const N=512,sr=actx.sampleRate,dt=N/sr,secs=10,env=[],med=[];let prev=null;
   const lp=actx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=170;
   const sp=actx.createScriptProcessor(N,1,1),sink=actx.createGain();sink.gain.value=0;
   srcNode.connect(lp);lp.connect(sp);sp.connect(sink);sink.connect(actx.destination);
   const btn=$('auto-'+d.n);btn.classList.add('busy');
   detecting=d;d.detectEnd=performance.now()+secs*1000+600;
-  status(`Listening to deck ${d.n}…`);
+  if(!auto)status(`Listening to deck ${d.n}…`);
   await new Promise(r=>setTimeout(r,600));
+  let aborted=false;
   sp.onaudioprocess=e=>{
     const x=e.inputBuffer.getChannelData(0);let s=0;for(let i=0;i<x.length;i++)s+=x[i]*x[i];
     const en=Math.log10(1e-9+s/x.length);env.push(prev==null?0:Math.max(0,en-prev));prev=en;med.push(mediaNow(d));
   };
-  await new Promise(r=>setTimeout(r,secs*1000));
+  await new Promise(r=>{const end=performance.now()+secs*1000,chk=setInterval(()=>{
+    if(!srcNode||(auto&&(!audible(d)||audible(o)))||d.player.getPlayerState?.()!==1){aborted=true}
+    if(aborted||performance.now()>=end){clearInterval(chk);r()}},250)});
   sp.onaudioprocess=null;try{srcNode?.disconnect(lp)}catch(e){}lp.disconnect();sp.disconnect();sink.disconnect();
   btn.classList.remove('busy');btn.textContent='Auto BPM';detecting=null;
-  if(o.player?.getPlayerState?.()!==1)setXf(xfWas);
+  if(!auto&&o.player?.getPlayerState?.()!==1)setXf(xfWas);
+  if(aborted){d.autoTried=performance.now();if(!auto)status(`Deck ${d.n}: listening stopped early. Keep it playing on its own for 10 seconds.`);return}
   const r=analyse(env,med,dt,d.applied||1);
-  if(r.err)return status(`Deck ${d.n}: ${r.err}`);
-  setBpm(d,r.bpm);d.anchor=r.anchor;d.anchored=true;upsert(d.id,{anchor:+r.anchor.toFixed(3)});
+  if(r.err){d.autoTried=performance.now();if(!auto)status(`Deck ${d.n}: ${r.err}`);return}
+  if(auto&&r.conf<=1.6){d.autoTried=performance.now();return}
+  let anchor=r.anchor;
+  if(d.anchored&&d.bpm&&Math.abs(d.bpm-r.bpm)/r.bpm<0.02){const beat=60/r.bpm;anchor+=Math.round((d.anchor-anchor)/beat)*beat}
+  setBpm(d,r.bpm);d.anchor=anchor;d.anchored=true;upsert(d.id,{anchor:+anchor.toFixed(3),autoBpm:true});
+  if(auto)return status(`Deck ${d.n}: detected ${d.bpm} BPM and placed the beats.`);
   status(r.conf>1.6?`Deck ${d.n}: ${d.bpm} BPM, beats placed. Press Mark 1 on a downbeat to set the bar count.`
     :`Deck ${d.n}: about ${d.bpm} BPM, but the beat wasn't clear. Check it by ear, or try a part of the song with a strong kick.`);
 }
@@ -480,7 +527,7 @@ function setRate(d){
   const r=+(1+d.pct/100).toFixed(4);
   if(!d.ready||!d.id){d.applied=r;showTempo(d);return}
   d.player.setPlaybackRate(r);
-  setTimeout(()=>{d.applied=d.player.getPlaybackRate()||r;showTempo(d)},300);
+  setTimeout(()=>{if(!d.bendRate){d.applied=d.player.getPlaybackRate()||r;showTempo(d)}},300);
 }
 function setTempo(d,pct){
   d.pct=Math.max(-50,Math.min(100,Math.round(pct*100)/100));
@@ -578,6 +625,11 @@ function tick(){
     $('bar-'+d.n).style.width=dur?(t/dur*100)+'%':'0';
   }
   autoTick();
+  if($('oauto').checked&&srcNode&&!detecting&&!mixing){
+    const now=performance.now();
+    for(const d of Object.values(decks))
+      if(audible(d)&&!audible(other(d))&&!lib[d.id]?.autoBpm&&(!d.autoTried||now-d.autoTried>30000)){detect(d,true);break}
+  }
 }
 setInterval(tick,250);
 
@@ -659,6 +711,13 @@ async function addPlaylist(pl){
 
 /* ---------- tablet: instant tap, wake lock ---------- */
 document.addEventListener('pointerdown',e=>{
+  const j=e.target.closest('[data-a="jl"],[data-a="jr"]');
+  if(j){e.preventDefault();const d=decks[j.closest('.deck').dataset.n],dir=j.dataset.a==='jr'?1:-1;
+    if(!d.ready||!d.id)return;
+    if(d.canBend===false||!bendStart(d,dir))return seekBy(d,dir*30);
+    try{j.setPointerCapture(e.pointerId)}catch(_){}
+    const up=()=>{bendEnd(d);j.removeEventListener('pointerup',up);j.removeEventListener('pointercancel',up)};
+    j.addEventListener('pointerup',up);j.addEventListener('pointercancel',up);return}
   const b=e.target.closest('[data-a="tap"],[data-a="mark"]');if(!b)return;e.preventDefault();
   const d=decks[b.closest('.deck').dataset.n];
   if(b.dataset.a==='tap')return tap(d);
@@ -694,10 +753,10 @@ document.addEventListener('click',e=>{
   const sec=b.closest('.deck');
   if(sec&&b.dataset.a){
     const d=decks[sec.dataset.n],p=d.player,a=b.dataset.a;
-    if(!d.ready||a==='tap'||a==='mark')return;
+    if(!d.ready||['tap','mark','jl','jr'].includes(a))return;
     const t=()=>p.getCurrentTime()||0;
     ({
-      play:()=>{if(!d.id)return status(`Load a track on deck ${d.n} first.`);p.getPlayerState()===1?p.pauseVideo():(p.unMute(),p.playVideo())},
+      play:()=>{if(!d.id)return status(`Load a track on deck ${d.n} first.`);autoListen();p.getPlayerState()===1?p.pauseVideo():(p.unMute(),p.playVideo())},
       cue:()=>{p.seekTo(d.cue,true);p.pauseVideo()},
       setcue:()=>{d.cue=t();b.textContent='Cue '+fmt(d.cue)},
       half:()=>d.bpm&&setBpm(d,d.bpm/2),
@@ -705,7 +764,6 @@ document.addEventListener('click',e=>{
       tdown:()=>setTempo(d,d.pct-0.5),tup:()=>setTempo(d,d.pct+0.5),treset:()=>setTempo(d,0),
       sync:()=>sync(d),
       auto:()=>detect(d),
-      nl:()=>p.seekTo(Math.max(0,t()-0.03),true),nr:()=>p.seekTo(t()+0.03,true),
       bl:()=>d.bpm&&p.seekTo(Math.max(0,t()-60/d.bpm),true),br:()=>d.bpm&&p.seekTo(t()+60/d.bpm,true)
     })[a]?.();
     return;
@@ -742,13 +800,13 @@ document.addEventListener('input',e=>{
     return}
   if(el.id==='xf')setXf(+el.value);
   if(['ref','tol','same'].includes(el.id))renderMatches();
-  if(['fade','mixat','osync','obeat','oglide','owake','apikey'].includes(el.id)){
-    store('ytmix.opts',{fade:+$('fade').value,mixat:+$('mixat').value,sync:$('osync').checked,beat:$('obeat').checked,glide:$('oglide').checked,wake:$('owake').checked,key:$('apikey').value.trim()});
+  if(['fade','mixat','osync','obeat','oglide','owake','oauto','apikey'].includes(el.id)){
+    store('ytmix.opts',{fade:+$('fade').value,mixat:+$('mixat').value,sync:$('osync').checked,beat:$('obeat').checked,glide:$('oglide').checked,wake:$('owake').checked,autoDetect:$('oauto').checked,key:$('apikey').value.trim()});
   }
   if(el.id==='auto')status(el.checked?(queue.length||other(liveDeck()).fresh?'Auto mix on. It will mix into the next track near the end of this one.':'Auto mix on. Add tracks to Up next so it has something to mix into.'):'Auto mix off.');
 });
 
-$('fade').value=opts.fade;$('mixat').value=opts.mixat;$('osync').checked=opts.sync;$('oglide').checked=opts.glide;$('owake').checked=opts.wake!==false;$('obeat').checked=opts.beat!==false;$('apikey').value=opts.key||'';
+$('fade').value=opts.fade;$('mixat').value=opts.mixat;$('osync').checked=opts.sync;$('oglide').checked=opts.glide;$('owake').checked=opts.wake!==false;$('obeat').checked=opts.beat!==false;$('oauto').checked=opts.autoDetect!==false;$('apikey').value=opts.key||'';
 renderLib();renderQueue();renderMatches();
 for(const d of Object.values(decks))showTempo(d);
 }
